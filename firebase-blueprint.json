@@ -1,0 +1,258 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "User Public Profile",
+      "description": "Minimal non-PII public profile for authenticated Neatify users.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "User Private Profile",
+      "description": "Isolated PII metadata accessible strictly to the owning user or admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Cleaning Service Booking",
+      "description": "Customer booking request submitted from the Neatify booking funnel with idempotency protection and PII isolation.",
+      "type": "object",
+      "properties": {
+        "bookingRef": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^NTF-[0-9]{4}-[A-Z0-9]{4,8}$"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 30
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "spaceType": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "preferredDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "selectedService": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "selectedPlan": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "frequency": {
+          "type": "string",
+          "enum": ["one_time", "weekly", "biweekly", "monthly", ""]
+        },
+        "goal": {
+          "type": "string",
+          "enum": ["inspection", "cleaning", "quote", "contact"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "confirmed", "completed", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bookingRef",
+        "idempotencyKey",
+        "name",
+        "phone",
+        "spaceType",
+        "location",
+        "goal",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SvgProject": {
+      "title": "Brand Graphics Layered SVG Project",
+      "description": "User-saved layered SVG composition from the Neatify Brand Graphics Studio.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "prompt": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["1:1", "4:3", "16:9", "3:4"]
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["template", "generated"]
+        },
+        "svgMarkup": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 250000
+        },
+        "hiddenLayerIds": {
+          "type": "array",
+          "description": "Up to 40 hidden SVG layer IDs."
+        },
+        "layerOrder": {
+          "type": "array",
+          "description": "Up to 40 ordered SVG layer IDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "prompt",
+        "aspectRatio",
+        "sourceType",
+        "svgMarkup",
+        "hiddenLayerIds",
+        "layerOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NewsletterSubscriber": {
+      "title": "Newsletter Subscriber",
+      "description": "Opt-in email subscription captured from the Neatify footer panel.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "consentAccepted": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "consentAccepted", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public display profiles for signed-in users."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-isolated private profile records containing email."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Cleaning booking requests keyed by client idempotencyKey."
+    },
+    "/svgProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/SvgProject" },
+      "description": "Saved layered SVG studio compositions owned by individual users."
+    },
+    "/newsletterSubscribers/{subscriberId}": {
+      "schema": { "$ref": "#/entities/NewsletterSubscriber" },
+      "description": "Opt-in newsletter subscriptions (write-only public intake, admin read)."
+    }
+  }
+}

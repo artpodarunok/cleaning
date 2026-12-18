@@ -1,0 +1,307 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalEmail(val) {
+      return val is string && val.size() <= 160 && (val.size() == 0 || val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$'));
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list &&
+        val.size() <= maxItems &&
+        (val.size() == 0 || (val[0] is string && val[0].size() <= 128));
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        isValidString(data.displayName, 1, 80) &&
+        (!('photoUrl' in data) || isValidString(data.photoUrl, 0, 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 5, 160) &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'bookingRef',
+          'idempotencyKey',
+          'ownerId',
+          'name',
+          'phone',
+          'email',
+          'spaceType',
+          'preferredDate',
+          'location',
+          'selectedService',
+          'selectedPlan',
+          'frequency',
+          'goal',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingRef',
+          'idempotencyKey',
+          'ownerId',
+          'name',
+          'phone',
+          'email',
+          'spaceType',
+          'preferredDate',
+          'location',
+          'selectedService',
+          'selectedPlan',
+          'frequency',
+          'goal',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidString(data.bookingRef, 6, 32) &&
+        data.bookingRef.matches('^NTF-[0-9]{4}-[A-Z0-9]{4,8}$') &&
+        isValidString(data.idempotencyKey, 8, 128) &&
+        data.idempotencyKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.ownerId is string &&
+        data.ownerId.size() <= 128 &&
+        (data.ownerId == '' || data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')) &&
+        isValidString(data.name, 1, 80) &&
+        isValidString(data.phone, 7, 30) &&
+        isValidOptionalEmail(data.email) &&
+        isValidString(data.spaceType, 2, 60) &&
+        isValidString(data.preferredDate, 0, 20) &&
+        isValidString(data.location, 2, 100) &&
+        isValidString(data.selectedService, 0, 80) &&
+        isValidString(data.selectedPlan, 0, 40) &&
+        data.frequency in ['', 'one_time', 'weekly', 'biweekly', 'monthly'] &&
+        data.goal in ['inspection', 'cleaning', 'quote', 'contact'] &&
+        data.status in ['submitted', 'confirmed', 'completed', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSvgProject(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'prompt',
+          'aspectRatio',
+          'sourceType',
+          'svgMarkup',
+          'hiddenLayerIds',
+          'layerOrder',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'prompt',
+          'aspectRatio',
+          'sourceType',
+          'svgMarkup',
+          'hiddenLayerIds',
+          'layerOrder',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.title, 1, 80) &&
+        isValidString(data.prompt, 0, 600) &&
+        data.aspectRatio in ['1:1', '4:3', '16:9', '3:4'] &&
+        data.sourceType in ['template', 'generated'] &&
+        isValidString(data.svgMarkup, 20, 250000) &&
+        isValidStringList(data.hiddenLayerIds, 40) &&
+        isValidStringList(data.layerOrder, 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNewsletterSubscriber(data) {
+      return data.keys().hasAll(['email', 'consentAccepted', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'consentAccepted', 'createdAt']) &&
+        isValidString(data.email, 5, 160) &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.consentAccepted == true &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection: admins (read-only lookup via exists() by rules engine) ---
+    match /admins/{adminId} {
+      allow read, write: if false;
+    }
+
+    // --- Collection: users (public non-PII profile) ---
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserPublic(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserPublic(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+      allow delete: if false;
+
+      // --- Subcollection: private (PII isolation) ---
+      match /private/{docId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isAdmin());
+        allow list: if isAdmin();
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          request.auth.uid == userId &&
+          isValidUserPrivate(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          request.auth.uid == userId &&
+          isValidUserPrivate(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // --- Collection: bookings (PII isolated; owner/admin reads; public or signed-in validated create) ---
+    match /bookings/{bookingId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(bookingId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().idempotencyKey == bookingId &&
+        incoming().status == 'submitted' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (!isSignedIn() && incoming().ownerId == '') ||
+          (isVerifiedUser() && incoming().ownerId == request.auth.uid)
+        );
+      allow update: if isVerifiedUser() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().bookingRef == existing().bookingRef &&
+        incoming().idempotencyKey == existing().idempotencyKey &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status in ['submitted', 'confirmed'] &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // --- Collection: svgProjects (strictly owner-scoped layered SVG compositions) ---
+    match /svgProjects/{projectId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        isValidSvgProject(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        isValidSvgProject(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'prompt',
+          'aspectRatio',
+          'sourceType',
+          'svgMarkup',
+          'hiddenLayerIds',
+          'layerOrder',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() &&
+        isValidId(projectId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: newsletterSubscribers (write-only public opt-in, admin read) ---
+    match /newsletterSubscribers/{subscriberId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(subscriberId) &&
+        isValidNewsletterSubscriber(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
