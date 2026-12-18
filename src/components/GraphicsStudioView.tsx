@@ -204,7 +204,10 @@ export function GraphicsStudioView({ onBackHome }: GraphicsStudioViewProps) {
     setSaveStatus(null);
   };
 
+  const hostedAiDisabled = import.meta.env.VITE_DCL_DISABLE_HOSTED_AI === '1';
+
   const handleGenerate = async () => {
+    if (hostedAiDisabled) return;
     const cleanPrompt = prompt.trim();
     if (cleanPrompt.length < 4) {
       setGenerateError('Enter at least 4 characters describing the graphic you want to create.');
@@ -485,7 +488,7 @@ export function GraphicsStudioView({ onBackHome }: GraphicsStudioViewProps) {
               <button
                 type="button"
                 onClick={() => void handleGenerate()}
-                disabled={generating}
+                disabled={generating || hostedAiDisabled}
                 className="w-full h-11 rounded-xl bg-[#003A26] text-white text-sm font-medium inline-flex items-center justify-center gap-2 hover:bg-[#004c32] disabled:opacity-65 transition-colors cursor-pointer"
               >
                 {generating ? (
@@ -500,6 +503,12 @@ export function GraphicsStudioView({ onBackHome }: GraphicsStudioViewProps) {
                   </>
                 )}
               </button>
+
+              {hostedAiDisabled && (
+                <p className="mt-3 text-xs text-[#0B1E1B]/70">
+                  AI generation is not available in this hosted preview. You can still edit and download the included SVG templates.
+                </p>
+              )}
 
               {generateError && (
                 <div
