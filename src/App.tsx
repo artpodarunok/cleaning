@@ -235,6 +235,8 @@ function NeatifyApp() {
                 <div className="lg:col-span-6 relative rounded-[24px] overflow-hidden bg-[#0B1E1B] min-h-[280px] sm:min-h-[340px] group">
                   <img
                     src={GENERATED_IMAGES.aboutWalkthrough}
+                    loading="lazy"
+                    decoding="async"
                     alt="DCL House Cleaning Services specialist inspecting a sunlit oak reception desk"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
@@ -410,6 +412,8 @@ function NeatifyApp() {
                           <div className="lg:col-span-6 rounded-2xl overflow-hidden bg-[#E6F3E3] min-h-[260px] lg:min-h-[380px]">
                             <img
                               src={svc.image}
+                              loading="lazy"
+                              decoding="async"
                               alt={svc.imageAlt}
                               referrerPolicy="no-referrer"
                               className="w-full h-full object-cover"
@@ -741,6 +745,8 @@ function NeatifyApp() {
           >
             <img
               src={GENERATED_IMAGES.faqBackdrop}
+              loading="lazy"
+              decoding="async"
               alt="DCL House Cleaning Services team wiping glass partitions in a modern studio"
               referrerPolicy="no-referrer"
               className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-55"
@@ -859,6 +865,8 @@ function NeatifyApp() {
                     >
                       <img
                         src={art.image}
+                        loading="lazy"
+                        decoding="async"
                         alt={art.imageAlt}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"

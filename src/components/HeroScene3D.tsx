@@ -510,6 +510,7 @@ export function HeroScene3D({
   const cleanStateRef = useRef<CleanStateMode>(cleanState);
   const transitionActiveRef = useRef<boolean>(false);
   const onUserOrbitRef = useRef(onUserOrbit);
+  const requestFrameRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     onUserOrbitRef.current = onUserOrbit;
@@ -518,10 +519,12 @@ export function HeroScene3D({
   useEffect(() => {
     presetRef.current = cameraPreset;
     transitionActiveRef.current = true;
+    requestFrameRef.current?.();
   }, [cameraPreset, resetSignal]);
 
   useEffect(() => {
     cleanStateRef.current = cleanState;
+    requestFrameRef.current?.();
   }, [cleanState]);
 
   useEffect(() => {
@@ -543,6 +546,8 @@ export function HeroScene3D({
       }
     })();
 
+    const coarsePointer = matchMedia('(pointer: coarse)').matches;
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -557,9 +562,13 @@ export function HeroScene3D({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, coarsePointer ? 1.25 : 1.75));
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // The light and shadow-casting geometry do not move when orbiting or
+    // switching polish. Reuse the map instead of rerendering shadows per frame.
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
 
@@ -567,6 +576,7 @@ export function HeroScene3D({
       e.preventDefault();
     };
     const handleContextRestored = () => {
+      renderer.shadowMap.needsUpdate = true;
       renderer.setSize(container.clientWidth, container.clientHeight);
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
@@ -593,8 +603,10 @@ export function HeroScene3D({
     camera.position.set(...CAMERA_PRESETS.overview.pos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
+    // OrbitControls defaults to touch-action:none; keep native vertical page scroll.
+    renderer.domElement.style.touchAction = 'pan-y pinch-zoom';
     controls.target.set(...CAMERA_PRESETS.overview.target);
-    controls.enableDamping = !isSoftwareGl;
+    controls.enableDamping = !isSoftwareGl && !motion.matches;
     controls.dampingFactor = 0.06;
     controls.enablePan = false;
     controls.enableZoom = false; // Allow natural page scrolling over the hero!
@@ -617,7 +629,7 @@ export function HeroScene3D({
     const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.2);
     keyLight.position.set(5.5, 6.2, 4.2);
     keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.mapSize.set(coarsePointer ? 512 : 1024, coarsePointer ? 512 : 1024);
     keyLight.shadow.camera.near = 1;
     keyLight.shadow.camera.far = 18;
     keyLight.shadow.camera.left = -4.5;
@@ -857,36 +869,38 @@ export function HeroScene3D({
       renderer.compile(scene, camera);
     }
 
-    // Animation loop paced cleanly on software WebGL via afterDraw
-    let frameId = 0;
+    // Only render when the hero is visible. Keep interactive frames responsive,
+    // but leave room for native scrolling and compositing on touch devices.
+    let frameId: number | null = null;
     let disposed = false;
-    const clock = new THREE.Clock();
+    let onScreen = !('IntersectionObserver' in window);
+    let contextLost = false;
+    let lastFrameTime = -Infinity;
     let elapsed = 0;
+    const minFrameMs = isSoftwareGl ? 100 : coarsePointer ? 1000 / 24 : 1000 / 30;
+    const canRender = () => !disposed && onScreen && !document.hidden && !contextLost;
 
-    function afterDraw(cb: () => void) {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (disposed) {
-          if (sync) gl.deleteSync(sync);
-          return;
-        }
-        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
-        }
-      };
-      frameId = window.setTimeout(poll, 5);
+    function stopFrames() {
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      frameId = null;
+      lastFrameTime = -Infinity;
     }
 
-    function tick() {
-      if (disposed) return;
-      const delta = Math.min(clock.getDelta(), 0.05);
-      elapsed += delta;
+    function requestFrame() {
+      if (canRender() && frameId === null) frameId = requestAnimationFrame(tick);
+    }
+
+    function tick(now: number) {
+      frameId = null;
+      if (!canRender()) return;
+      const reduced = motion.matches;
+      if (!reduced && now - lastFrameTime < minFrameMs - 1) {
+        requestFrame();
+        return;
+      }
+      const delta = reduced ? 10 : Math.min((now - lastFrameTime) / 1000, 0.1);
+      lastFrameTime = now;
+      if (!reduced) elapsed += delta;
 
       // Smoothly damp camera when a preset is selected
       if (transitionActiveRef.current) {
@@ -936,14 +950,31 @@ export function HeroScene3D({
       controls.update();
       renderer.render(scene, camera);
 
-      if (isSoftwareGl) {
-        afterDraw(tick);
-      } else {
-        frameId = requestAnimationFrame(tick);
-      }
+      if (!reduced) requestFrame();
     }
 
-    tick();
+    requestFrameRef.current = requestFrame;
+    const updateVisibility = () => canRender() ? requestFrame() : stopFrames();
+    const onContextLost = () => { contextLost = true; stopFrames(); };
+    const onContextRestored = () => { contextLost = false; requestFrame(); };
+    const onMotionChange = () => {
+      controls.enableDamping = !isSoftwareGl && !motion.matches;
+      requestFrame();
+    };
+    const observer = 'IntersectionObserver' in window
+      ? new IntersectionObserver(([entry]) => {
+          onScreen = Boolean(entry?.isIntersecting) && entry.intersectionRatio >= 0.02;
+          updateVisibility();
+        }, { threshold: [0, 0.02] })
+      : null;
+    observer?.observe(container);
+    document.addEventListener('visibilitychange', updateVisibility);
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+    motion.addEventListener('change', onMotionChange);
+    // In reduced-motion mode a drag still renders the changed camera on demand.
+    controls.addEventListener('change', requestFrame);
+    requestFrame();
 
     const handleResize = () => {
       if (!container || disposed) return;
@@ -952,14 +983,21 @@ export function HeroScene3D({
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height);
+      requestFrame();
     };
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(frameId);
-      clearTimeout(frameId);
+      stopFrames();
+      requestFrameRef.current = null;
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', updateVisibility);
+      motion.removeEventListener('change', onMotionChange);
+      controls.removeEventListener('change', requestFrame);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlStart);
       controls.dispose();
